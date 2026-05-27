@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI活用アンケート 多角的分析ダッシュボード</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-alt: #334155;
+    --accent: #38bdf8;
+    --accent2: #a78bfa;
+    --accent3: #34d399;
+    --accent4: #fb923c;
+    --accent5: #f472b6;
+    --text: #e2e8f0;
+    --text-muted: #94a3b8;
+    --border: #475569;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:'Segoe UI','Hiragino Sans',sans-serif; line-height:1.6; }
+  .header { background:linear-gradient(135deg,#1e3a5f,#0f172a); padding:40px 20px; text-align:center; border-bottom:2px solid var(--accent); }
+  .header h1 { font-size:2rem; margin-bottom:8px; background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent; }
+  .header p { color:var(--text-muted); font-size:.95rem; }
+  .container { max-width:1400px; margin:0 auto; padding:20px; }
+
+  /* KPI row */
+  .kpi-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; margin-bottom:32px; }
+  .kpi { background:var(--card); border-radius:12px; padding:20px; text-align:center; border:1px solid var(--border); }
+  .kpi .num { font-size:2.4rem; font-weight:700; }
+  .kpi .label { font-size:.85rem; color:var(--text-muted); margin-top:4px; }
+  .kpi:nth-child(1) .num{color:var(--accent);}
+  .kpi:nth-child(2) .num{color:var(--accent2);}
+  .kpi:nth-child(3) .num{color:var(--accent3);}
+  .kpi:nth-child(4) .num{color:var(--accent4);}
+  .kpi:nth-child(5) .num{color:var(--accent5);}
+
+  /* Section */
+  .section { margin-bottom:40px; }
+  .section-title { font-size:1.35rem; font-weight:700; margin-bottom:16px; padding-left:12px; border-left:4px solid var(--accent); }
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  .grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px; }
+  @media(max-width:900px){ .grid-2,.grid-3{grid-template-columns:1fr;} }
+
+  .card { background:var(--card); border-radius:12px; padding:24px; border:1px solid var(--border); }
+  .card h3 { font-size:1rem; color:var(--accent); margin-bottom:12px; }
+  .card canvas { max-height:350px; }
+
+  /* Table */
+  .tbl-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:.85rem; }
+  th,td { padding:10px 12px; text-align:left; border-bottom:1px solid var(--border); }
+  th { background:var(--card-alt); color:var(--accent); font-weight:600; position:sticky; top:0; }
+  tr:hover td { background:rgba(56,189,248,.06); }
+
+  /* Bar labels */
+  .hbar { margin-bottom:10px; }
+  .hbar .hbar-label { display:flex; justify-content:space-between; font-size:.82rem; margin-bottom:3px; }
+  .hbar .hbar-track { background:var(--card-alt); border-radius:6px; height:22px; overflow:hidden; }
+  .hbar .hbar-fill { height:100%; border-radius:6px; transition:width .6s; display:flex; align-items:center; padding-left:8px; font-size:.75rem; font-weight:600; color:#fff; }
+
+  /* Tags */
+  .tag { display:inline-block; padding:3px 10px; border-radius:20px; font-size:.75rem; margin:2px; }
+
+  /* Insight box */
+  .insight { background:rgba(56,189,248,.08); border:1px solid rgba(56,189,248,.25); border-radius:10px; padding:16px 20px; margin-top:12px; font-size:.88rem; line-height:1.7; }
+  .insight strong { color:var(--accent); }
+
+  /* Heatmap */
+  .heatmap { width:100%; border-collapse:collapse; font-size:.8rem; text-align:center; }
+  .heatmap th { padding:8px 6px; font-size:.75rem; }
+  .heatmap td { padding:8px 6px; border:1px solid var(--border); min-width:36px; font-weight:600; }
+
+  /* Free text */
+  .comment-list { max-height:360px; overflow-y:auto; }
+  .comment-item { padding:10px 14px; border-left:3px solid var(--accent2); margin-bottom:8px; background:rgba(167,139,250,.06); border-radius:0 8px 8px 0; font-size:.84rem; }
+  .comment-item .dept { font-size:.72rem; color:var(--accent2); margin-bottom:2px; }
+
+  .legend-inline { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:8px; font-size:.8rem; }
+  .legend-inline span::before { content:''; display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:middle; }
+
+  .nav { position:sticky; top:0; z-index:100; background:rgba(15,23,42,.95); backdrop-filter:blur(8px); border-bottom:1px solid var(--border); padding:10px 20px; display:flex; gap:12px; overflow-x:auto; }
+  .nav a { color:var(--text-muted); text-decoration:none; font-size:.82rem; white-space:nowrap; padding:4px 12px; border-radius:20px; transition:.2s; }
+  .nav a:hover,.nav a.active { color:var(--accent); background:rgba(56,189,248,.1); }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>AI活用実態アンケート 分析ダッシュボード</h1>
+  <p>hakuto-k.jp ｜ 回答期間: 2026/04/07 – 2026/04/14 ｜ 全51件の回答を多角的に分析</p>
+</div>
+
+<nav class="nav">
+  <a href="#overview">概要</a>
+  <a href="#dept">部署別分析</a>
+  <a href="#level">AIレベル分析</a>
+  <a href="#tasks">面倒な業務</a>
+  <a href="#barriers">活用障壁</a>
+  <a href="#support">求めるサポート</a>
+  <a href="#video">動画視聴</a>
+  <a href="#cross">クロス分析</a>
+  <a href="#text">自由記述</a>
+  <a href="#individual">個人別一覧</a>
+</nav>
+
+<div class="container">
+
+<!-- ===== KPI ===== -->
+<div id="overview" class="section">
+  <h2 class="section-title">全体サマリー</h2>
+  <div class="kpi-row" id="kpiRow"></div>
+  <div class="grid-2" style="margin-top:16px;">
+    <div class="card">
+      <h3>AIレベル分布</h3>
+      <canvas id="chartLevelPie"></canvas>
+    </div>
+    <div class="card">
+      <h3>部署別回答数</h3>
+      <canvas id="chartDeptBar"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 部署別 ===== -->
+<div id="dept" class="section">
+  <h2 class="section-title">部署別分析</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>部署別 平均AIレベル</h3>
+      <canvas id="chartDeptLevel"></canvas>
+    </div>
+    <div class="card">
+      <h3>部署別 面倒な業務 Top課題</h3>
+      <div id="deptTaskSummary"></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:20px;">
+    <h3>部署 × AIレベル ヒートマップ</h3>
+    <div class="tbl-wrap" id="heatmapWrap"></div>
+  </div>
+</div>
+
+<!-- ===== AIレベル ===== -->
+<div id="level" class="section">
+  <h2 class="section-title">AI活用レベル詳細</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>レベル別 人数 & 割合</h3>
+      <canvas id="chartLevelBar"></canvas>
+    </div>
+    <div class="card">
+      <h3>レベル別 特徴まとめ</h3>
+      <div id="levelInsights"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 面倒な業務 ===== -->
+<div id="tasks" class="section">
+  <h2 class="section-title">面倒だと感じる業務の分析</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>業務カテゴリ別 選択数（複数回答）</h3>
+      <canvas id="chartTaskBar"></canvas>
+    </div>
+    <div class="card">
+      <h3>具体的な不満テーマ分類</h3>
+      <div id="painThemes"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 活用障壁 ===== -->
+<div id="barriers" class="section">
+  <h2 class="section-title">AI活用の障壁</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>障壁の選択数ランキング</h3>
+      <canvas id="chartBarrierBar"></canvas>
+    </div>
+    <div class="card">
+      <h3>AIレベル別 障壁の傾向</h3>
+      <div id="barrierByLevel"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== サポート ===== -->
+<div id="support" class="section">
+  <h2 class="section-title">求めるサポート</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>サポート希望ランキング</h3>
+      <canvas id="chartSupportBar"></canvas>
+    </div>
+    <div class="card">
+      <h3>AIレベル別 求めるサポート</h3>
+      <div id="supportByLevel"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 動画視聴 ===== -->
+<div id="video" class="section">
+  <h2 class="section-title">動画視聴状況 & 希望コンテンツ</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>視聴状況の分布</h3>
+      <canvas id="chartVideoPie"></canvas>
+    </div>
+    <div class="card">
+      <h3>希望コンテンツ ランキング</h3>
+      <canvas id="chartContentBar"></canvas>
+    </div>
+  </div>
+  <div class="card" style="margin-top:20px;">
+    <h3>動画に関するフィードバック（抜粋）</h3>
+    <div class="comment-list" id="videoComments"></div>
+  </div>
+</div>
+
+<!-- ===== クロス分析 ===== -->
+<div id="cross" class="section">
+  <h2 class="section-title">クロス分析</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>AIレベル × 動画視聴状況</h3>
+      <canvas id="chartCrossLevelVideo"></canvas>
+    </div>
+    <div class="card">
+      <h3>AIレベル × 面倒な業務数</h3>
+      <canvas id="chartCrossLevelTasks"></canvas>
+    </div>
+  </div>
+  <div class="card" style="margin-top:20px;">
+    <h3>部署別 総合スコアカード</h3>
+    <div class="tbl-wrap" id="scorecardWrap"></div>
+  </div>
+</div>
+
+<!-- ===== 自由記述 ===== -->
+<div id="text" class="section">
+  <h2 class="section-title">自由記述の分析</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>不満・課題のキーワード出現頻度</h3>
+      <canvas id="chartKeywords"></canvas>
+    </div>
+    <div class="card">
+      <h3>具体的な業務課題（全文）</h3>
+      <div class="comment-list" id="painComments"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 個人別一覧 ===== -->
+<div id="individual" class="section">
+  <h2 class="section-title">個人別回答一覧</h2>
+  <div class="card">
+    <div style="margin-bottom:12px; display:flex; gap:8px; flex-wrap:wrap;">
+      <select id="filterDept" style="padding:6px 12px;border-radius:8px;background:var(--card-alt);color:var(--text);border:1px solid var(--border);font-size:.85rem;">
+        <option value="">全部署</option>
+      </select>
+      <select id="filterLevel" style="padding:6px 12px;border-radius:8px;background:var(--card-alt);color:var(--text);border:1px solid var(--border);font-size:.85rem;">
+        <option value="">全レベル</option>
+      </select>
+    </div>
+    <div class="tbl-wrap">
+      <table id="individualTable">
+        <thead><tr><th>氏名</th><th>所属課</th><th>AIレベル</th><th>面倒な業務</th><th>具体的不満</th><th>障壁</th><th>動画状況</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<footer style="text-align:center;padding:30px;color:var(--text-muted);font-size:.8rem;border-top:1px solid var(--border);margin-top:40px;">
+  AI活用実態アンケート分析レポート ｜ 生成日: 2026-04-14 ｜ 回答数 51件
+</footer>
+
+<script>
+// ========== DATA ==========
+const raw = [
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"川原和輝",tasks:"資料作成, 会議の議事録・調整, その他",pain:"業者からの見積もりチェック、竣工検査の書き取りと業者への指示書の作成、残材回収、足場シートの直し、設備の仕様チェック（色とか形状とか）",level:2,barriers:"質問や指示(プロンプト)をどう入力していいか悩んでしまう, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"",video:"一人で見るのが気が重い・モチベーションが上がらない",content:"チームで一緒に視聴する時間を設けてもらえれば見られる, 業務時間中に公式で視聴時間を確保してもらえれば見られる",feedback:""},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"加藤宏昭",tasks:"メール対応, リサーチ・情報収集",pain:"定期的な施主への工事進捗の報告業務",level:3,barriers:"",support:"",video:"順調に視聴できている！！",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例, 最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"他分野でのAI使用事例について自部署には関係ないだろうと思っていたが、視点を変えれば活かせる部分も見つかったりして、非常に参考になっている。"},
+  {dept:"経営戦略室",name:"石野祐太朗",tasks:"資料作成, メール対応, 会議の議事録・調整, データ集計・入力, リサーチ・情報収集",pain:"資料作成をさくさくやるための環境づくりが億劫になるときが多々ある",level:5,barriers:"",support:"",video:"順調に視聴できている！！",content:"claude専用の動画",feedback:"いずれ何かしらのAI初心者としてAIツールに向き合うことがあることを思えば、このような環境を提供されていることに感謝しないといけないと思います。社外へ提出するとなると負担かもしれないが、社内でみんなで閲覧できる動画はみんなで作っていきたい。"},
+  {dept:"業務管理",name:"森美香",tasks:"データ集計・入力",pain:"会計監査の為だけに作成する資料が全てExcel作成で時間・手間がかかる",level:3,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術",feedback:""},
+  {dept:"PG ADV",name:"三村",tasks:"データ集計・入力",pain:"同じ情報を複数の帳票や媒体に入力ことに無駄を感じています。",level:3,barriers:"",support:"",video:"順調に視聴できている！！",content:"自分の業務にすぐ活かせる実践的なAI活用術",feedback:""},
+  {dept:"PG ADV",name:"平澤明和",tasks:"資料作成, メール対応",pain:"メールを送る作業が面倒",level:3,barriers:"",support:"",video:"順調に視聴できている！！",content:"最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:""},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"森下秀之",tasks:"資料作成, メール対応",pain:"見積修正、図面作成、ライン返答文章添削。",level:3,barriers:"",support:"",video:"計画しても結局違う業務が入る",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例, 最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:"動画自体は、良いです！自分のスケジュール管理が問題ト思ってます"},
+  {dept:"組織人事",name:"波多野恵梨",tasks:"会議の議事録・調整",pain:"ミーティングや会議の日程調整が人数が多くなるほど調整するのが難しくなる",level:2,barriers:"質問や指示(プロンプト)をどう入力していいか悩んでしまう",support:"業務で使う際のルールやガイドライン, 自分の業務で試せるツールや環境の提供",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"社長や橋本さんの説明がわかりやすかったです"},
+  {dept:"設計",name:"鵜飼玲奈",tasks:"画像生成に時間がかかること",pain:"同じプロンプトを使用してますが、全部違う出力で何度かやらないとできない。プロンプトを何度か修正しましたがいいものにならず。一気に何枚も生成するとGPT側が止まってしまう。",level:3,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない",content:"最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:""},
+  {dept:"マーケティング",name:"髙松柚子",tasks:"データ集計・入力",pain:"",level:3,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例, 最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:""},
+  {dept:"設計",name:"酒井太希",tasks:"データ集計・入力",pain:"突発的な業務に割く時間がもったいない。",level:5,barriers:"",support:"",video:"順調に視聴できている！！",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例",feedback:"プラットフォームの動画は実務に近いものが多かったのでためになった"},
+  {dept:"設計",name:"添田岳人",tasks:"会議の議事録・調整",pain:"数人の予定を合わせるのが難しい為、調整が面倒",level:3,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない, 内容が自分の業務に関係ないと感じる",content:"自分の業務にすぐ活かせる実践的なAI活用術, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"ホリエモンの方は正直身にならないです。教えるのが下手だと感じます。社長が撮影して下さったコンテンツはとても分かりやすいです。"},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"川原和輝(2)",tasks:"資料作成, メール対応, 会議の議事録・調整",pain:"工程変更に伴う段取り調整、現場のイレギュラー対応",level:2,barriers:"日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"使い方を学べる研修や勉強会, 気軽に質問・相談できる窓口や担当者",video:"業務が忙しくて視聴する時間が取れない, 一人で見るのが気が重い・モチベーションが上がらない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例",feedback:""},
+  {dept:"マーケティング",name:"栫井愛実",tasks:"データ集計・入力, リサーチ・情報収集",pain:"InstagramやTikTokの数値をエクセルシートに転記すること。",level:2,barriers:"やりたい事に対して、どのAIツールを選べばいいかわからない, AIが生成した回答が間違っていそうで不安・信用できない",support:"使い方を学べる研修や勉強会, 気軽に質問・相談できる窓口や担当者",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術",feedback:""},
+  {dept:"AR ADV",name:"市川高裕",tasks:"資料作成, 会議の議事録・調整, ZOHOシステム入力",pain:"各顧客によって資料を手作業で作成。顧客が増えると品質がままなりません。資料作成を一瞬で終えられるようなAIを使いたい。",level:2,barriers:"やりたい事に対して、どのAIツールを選べばいいかわからない, AIが生成した回答が間違っていそうで不安・信用できない, 自分でやった方が早いと感じてしまう, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"使い方を学べる研修や勉強会, 自分の業務で試せるツールや環境の提供",video:"業務が忙しくて視聴する時間が取れない",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"日々の業務が忙しいことを言い訳に動画使用が全くと言っていいほど手についていません。ADVに関連するもののみならまだ頑張れるのですが、動画量が多くて時間を割くことができません。"},
+  {dept:"設計",name:"岡村祥子",tasks:"リサーチ・情報収集",pain:"図面作成時に基本仕様の基本寸法。新入社員では調べるのに時間がかかる",level:1,barriers:"やりたい事に対して、どのAIツールを選べばいいかわからない",support:"使い方を学べる研修や勉強会, 業務で使う際のルールやガイドライン",video:"順調に視聴できている！！",content:"自分の業務にすぐ活かせる実践的なAI活用術, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"動画が少し長いなと思っいました"},
+  {dept:"設計",name:"鈴木玲",tasks:"前職場の経験ですが、申請用の資料集め",pain:"住所から役所調査を行えないか。長期申請の資料集めとチェック。図面とサッシ屋から来た自己宣言書が相違ないかのチェック。",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, AIが生成した回答が間違っていそうで不安・信用できない",support:"使い方を学べる研修や勉強会, 気軽に質問・相談できる窓口や担当者",video:"順調に視聴できている！！",content:"建築業界の他社AI導入事例・成功事例, 最新のAIツールやサービスの紹介・比較",feedback:"見た範囲では内容はわかりよかったです。"},
+  {dept:"AR ADV",name:"乗松一聖",tasks:"資料作成, 会議の議事録・調整",pain:"お客様に不快に思わせない様な返信文を考えること。次に繋げるための議事録をわかりやすく伝える文章の作成",level:3,barriers:"",support:"",video:"スケジュール通りの視聴ができていないが少しずつ進めている",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例, 最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:"動画を観ながら実際に活用方法を学べることがいいと感じている"},
+  {dept:"マーケティング",name:"藤原香織",tasks:"資料作成, データ集計・入力, リサーチ・情報収集, チェック業務",pain:"長文の資料や文章に不備がないかのチェック業務。lookerstudioのグラフのアレンジ/不具合修正。会議資料のスライドをAIで作るが思うようにできない。",level:3,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"動画の内容が自分の画面と違う見え方になる時など、質問が出た時の聞く先を明確に教えてほしい"},
+  {dept:"組織人事",name:"川島隆義",tasks:"資料作成, メール対応, データ集計・入力",pain:"会議やMTGでの説明資料作成に時間がかかる。スカウト文面の作成。膨大な量のメール。",level:3,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術",feedback:"長さ的には丁度良いし解説は判りやすかったと思う。"},
+  {dept:"CX",name:"花畑友美",tasks:"資料作成, データ集計・入力",pain:"アンケートの共有、チャットとサイネージに掲載",level:4,barriers:"",support:"",video:"順調に視聴できている！！",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:"社長がお話されている15分程度の動画がちょうど長さもよく、速さも良いので理解しやすいです。聞き手役がいる方が理解しやすいです。"},
+  {dept:"AR ADV",name:"染矢海優",tasks:"資料作成, リサーチ・情報収集",pain:"たくさんある情報のなかで要点をみつけだすこと",level:2,barriers:"そもそも使い方が全くわからない, やりたい事に対して、どのAIツールを選べばいいかわからない, 質問や指示(プロンプト)をどう入力していいか悩んでしまう",support:"使い方を学べる研修や勉強会, 自分の業務で試せるツールや環境の提供",video:"順調に視聴できている！！",content:"自分の業務にすぐ活かせる実践的なAI活用術",feedback:""},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"佐原寛子",tasks:"データ集計・入力",pain:"全スケを見ながら別のスプシに入力する作業が複数あり無駄に時間がかかる",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"使い方を学べる研修や勉強会, 気軽に質問・相談できる窓口や担当者, 自分の業務で試せるツールや環境の提供, 他部署の活用事例の共有",video:"業務が忙しくて視聴する時間が取れない, 内容が自分の業務に関係ないと感じる",content:"自分の業務にすぐ活かせる実践的なAI活用術, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:""},
+  {dept:"IC",name:"松田美乃里",tasks:"資料作成, 会議の議事録・調整, データ集計・入力, リサーチ・情報収集",pain:"作ったAIの完成度を上げる作業がとても苦戦している。起案して形にはしたが実務で使えるクオリティでない。",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, やりたい事に対して、どのAIツールを選べばいいかわからない, 質問や指示(プロンプト)をどう入力していいか悩んでしまう, AIが生成した回答が間違っていそうで不安・信用できない, 自分でやった方が早いと感じてしまう, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"提出したツールの実装クオリティにするまでの修正ガイド",video:"業務が忙しくて視聴する時間が取れない",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"短い動画よかった。操作画面が見れてよかった。"},
+  {dept:"PG ADV",name:"森秀樹",tasks:"メール対応, データ集計・入力, お客様とマテリアルの打合せ",pain:"お客様からのLINE返信。",level:1,barriers:"やりたい事に対して、どのAIツールを選べばいいかわからない, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"自分の業務で試せるツールや環境の提供",video:"業務が忙しくて視聴する時間が取れない, 義務感があってかえってやる気が出ない",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"コンパクト動画があると良い。"},
+  {dept:"PG ADV",name:"袴田晴久",tasks:"資料作成, 会議の議事録・調整, データ集計・入力, リサーチ・情報収集",pain:"同じ情報を複数のフォーマット等に入力しなければならない時",level:3,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:""},
+  {dept:"物件王国",name:"山本英之",tasks:"資料作成, メール対応, データ集計・入力, リサーチ・情報収集",pain:"データの格納場所が不統一/データ項目・精度にばらつき",level:5,barriers:"",support:"",video:"時間の確保に苦心",content:"建築業界の他社AI導入事例・成功事例, 最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"1動画はできるだけ短いのを希望"},
+  {dept:"物件王国",name:"望月厚治",tasks:"データ集計・入力",pain:"データ集計等で管理帳票のまとめ効率化",level:3,barriers:"",support:"",video:"一人で見るのが気が重い・モチベーションが上がらない",content:"最新のAIツールやサービスの紹介・比較",feedback:"コンパクトにまとめた動画が良い"},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"松下雄紀",tasks:"メール対応, データ集計・入力, リサーチ・情報収集",pain:"簡積の作成で様々な過去事例を基にした根拠からお客様出し値を算出することがとても面倒でダブルチェックが出来ない",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, やりたい事に対して、どのAIツールを選べばいいかわからない, AIが生成した回答が間違っていそうで不安・信用できない, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"使い方を学べる研修や勉強会, 気軽に質問・相談できる窓口や担当者, 自分の業務で試せるツールや環境の提供",video:"ながら見をしてしまい身になっていない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"「こういうときはどうしたら良い」っていう内容を検索したら参考になる動画を紹介してくれるような機能"},
+  {dept:"設計",name:"角谷啓佳",tasks:"資料作成",pain:"打合せで確認してほしい項目を図面にPDF上で書き込んで資料にする。パッと見て見やすいかといわれると△",level:1,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, やりたい事に対して、どのAIツールを選べばいいかわからない, 思ったものが上がってこないときの解決策が分からない",support:"他部署の活用事例の共有",video:"順調に視聴できている！！",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:""},
+  {dept:"PG ADV",name:"平野誠人",tasks:"データ集計・入力",pain:"商談後のお礼メールやリマインドメールが手間。積算に時間がかかる。",level:2,barriers:"質問や指示(プロンプト)をどう入力していいか悩んでしまう",support:"使い方を学べる研修や勉強会, 自分の業務で試せるツールや環境の提供",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例",feedback:""},
+  {dept:"物件王国",name:"成山起輝",tasks:"資料作成, メール対応, データ集計・入力, リサーチ・情報収集",pain:"全体に課せられた期日のある回答物の個人管理でタスクが漏れてしまう。自動的にタスクにアラートを出してくれる仕組みが欲しい。",level:4,barriers:"",support:"",video:"順調に視聴できている！！",content:"最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"動画の尺はちょうどいい。講師の方々の説明もわかりやすく、役立っている。"},
+  {dept:"マーケティング",name:"小澤美香",tasks:"メール対応, データ集計・入力",pain:"角の立たない断りメールの文面を考えるのに無駄に時間がかかる",level:2,barriers:"やりたい事に対して、どのAIツールを選べばいいかわからない",support:"使い方を学べる研修や勉強会, 気軽に質問・相談できる窓口や担当者, 業務で使う際のルールやガイドライン, 自分の業務で試せるツールや環境の提供, 他部署の活用事例の共有",video:"業務が忙しくて視聴する時間が取れない",content:"最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:""},
+  {dept:"マーケティング",name:"宇田身江子",tasks:"資料作成, メール対応, 会議の議事録・調整, データ集計・入力, リサーチ・情報収集",pain:"分析かける際にAIを使うが、出てきたその数字が本当に正確か確認している。正確でなかった時に何の数字を拾っているのか調べるので時間がかかる。",level:3,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術",feedback:""},
+  {dept:"PG ADV",name:"糸繰優介",tasks:"資料作成, 会議の議事録・調整",pain:"",level:2,barriers:"やりたい事に対して、どのAIツールを選べばいいかわからない, 質問や指示(プロンプト)をどう入力していいか悩んでしまう",support:"気軽に質問・相談できる窓口や担当者, 業務で使う際のルールやガイドライン, 自分の業務で試せるツールや環境の提供",video:"業務が忙しくて視聴する時間が取れない, 動画が長くて途中で断念してしまう",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例, 最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:""},
+  {dept:"IC",name:"水野萌",tasks:"資料作成, メール対応, データ集計・入力",pain:"お客様へのLINEの返信。長いチャット読むの面倒。スタイリストがAIを使って資料をよくすることはできるが、現在の業務を減らす作業があまりない",level:3,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"現在の業務を自動化する例がもっとほしい"},
+  {dept:"設計",name:"倉田剛",tasks:"ナフサ動向予測とその対応策定、通常業務以外のイレギュラー対応策",pain:"経済情勢　市場市況　社内業務進行の把握と問題点のピックアップと判断指示",level:2,barriers:"やりたい事に対して、どのAIツールを選べばいいかわからない, 自分でやった方が早いと感じてしまう, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"気軽に質問・相談できる窓口や担当者",video:"業務が忙しくて視聴する時間が取れない, 義務感があってかえってやる気が出ない",content:"自分の業務にすぐ活かせる実践的なAI活用術",feedback:"各AIツールごとの使い方よりも自分のやりたい事をどのAIツールが良いのか判断できる動画があるといいな"},
+  {dept:"物件王国",name:"磯口耕大",tasks:"資料作成, リサーチ・情報収集",pain:"メール返信、提案資料作成、物件情報収集",level:2,barriers:"やりたい事に対して、どのAIツールを選べばいいかわからない, AIが生成した回答が間違っていそうで不安・信用できない",support:"気軽に質問・相談できる窓口や担当者",video:"動画が長くて途中で断念してしまう",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:""},
+  {dept:"設計",name:"石澤光弘",tasks:"資料作成",pain:"不満はない。ただ文章の見直しはお願いしています。",level:3,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"社長の説明はわかりやすい。"},
+  {dept:"業務管理",name:"見野桃子",tasks:"資料作成, メール対応, 会議の議事録・調整, データ集計・入力",pain:"社外の人へのメール返信文を校閲してもらうこと",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, やりたい事に対して、どのAIツールを選べばいいかわからない",support:"使い方を学べる研修や勉強会, 気軽に質問・相談できる窓口や担当者, 業務で使う際のルールやガイドライン, 自分の業務で試せるツールや環境の提供",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"説明や操作が分かりやすかった"},
+  {dept:"AR ADV",name:"田中康太",tasks:"資料作成, メール対応",pain:"事前審査の依頼。設計スケジュールのラクモ登録",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, やりたい事に対して、どのAIツールを選べばいいかわからない",support:"使い方を学べる研修や勉強会",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 最新のAIツールやサービスの紹介・比較",feedback:""},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"青島怜史",tasks:"資料作成, データ集計・入力, LINE返信",pain:"ANDPADの発注業務フローの中で、決められた業者へ決められた金額を発注する作業",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, やりたい事に対して、どのAIツールを選べばいいかわからない, 自分でやった方が早いと感じてしまう, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"使い方を学べる研修や勉強会, 気軽に質問・相談できる窓口や担当者, 自分の業務で試せるツールや環境の提供, 他部署の活用事例の共有",video:"順調に視聴できている！！, 業務が忙しくて視聴する時間が取れない, 内容が自分の業務に関係ないと感じる, 義務感があってかえってやる気が出ない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例, 最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:""},
+  {dept:"AR ADV",name:"寺田結音",tasks:"資料作成, メール対応, データ集計・入力",pain:"お客様への説明資料を分かりやすく作成するのに時間がかかる。商談終わりの帳票入力が漏れがち",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, やりたい事に対して、どのAIツールを選べばいいかわからない",support:"使い方を学べる研修や勉強会, 他部署の活用事例の共有",video:"業務が忙しくて視聴する時間が取れない, 一人で見るのが気が重い・モチベーションが上がらない",content:"自分の業務にすぐ活かせる実践的なAI活用術",feedback:""},
+  {dept:"AR ADV",name:"白栁愛菜",tasks:"資料作成, メール対応, リサーチ・情報収集",pain:"メール対応: 伝えたいことを丁寧な言葉に直して伝える文章を作ることに時間がかかる。資料作成/情報収集: 情報収集からまとめ、構成、作成まで作業が多い",level:3,barriers:"",support:"",video:"一人で見るのが気が重い・モチベーションが上がらない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:"実務に近い内容でわかりやすかった。動画の長さも視聴がしやすい長さだった。"},
+  {dept:"CX",name:"世田珠吏",tasks:"資料作成, メール対応",pain:"相手が不快な気持ちにならないメールの文章を考えたり、HPの記事作成。伝えたいことが一回で伝わらない",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, やりたい事に対して、どのAIツールを選べばいいかわからない",support:"自分の業務で試せるツールや環境の提供",video:"パートの為視聴していません",content:"自分の業務にすぐ活かせる実践的なAI活用術, 短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:""},
+  {dept:"マーケティング",name:"木原沙良子",tasks:"データ集計・入力, DM宛名ラベルの作成",pain:"ツールを作ってしまえば誰でもできるはずなのに特定の人に依頼するところ",level:3,barriers:"",support:"",video:"派遣なので対象ではないと思っている",content:"自分の業務にすぐ活かせる実践的なAI活用術",feedback:"派遣でも視聴が必須だと思わず見ておりません"},
+  {dept:"CX",name:"君塚菜穂",tasks:"メール対応, 記事の文面作成",pain:"お施主様に失礼のないような文面や言い方を考えるのに時間がかかる",level:2,barriers:"ChatGPT,Gemini,Zapier以外使用できていない",support:"使い方を学べる研修や勉強会, 自分の業務で試せるツールや環境の提供",video:"短時間勤務なので視聴できる時間がない",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:""},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"渡邊新",tasks:"図面上で補強等の指示チェック",pain:"図面を見比べる作業",level:2,barriers:"そもそも使い方が全くわからない, 自分の業務のどこにAIが使えるのかイメージが湧かない, AIが生成した回答が間違っていそうで不安・信用できない, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"自分の業務で試せるツールや環境の提供",video:"業務が忙しくて視聴する時間が取れない, 後回しにしてしまう",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:""},
+  {dept:"AI教育事業",name:"澤由美子",tasks:"データ集計・入力",pain:"データが整備されておらず人手の判断が生じている時",level:4,barriers:"",support:"",video:"視聴対象者ではないため見れていない",content:"最新のAIツールの使い方、業務への取り入れ方についての具体的な講義",feedback:"レベル別など複数の分類軸があるといい"},
+  {dept:"AR ADV",name:"藤原由乃",tasks:"資料作成, メール対応, 会議の議事録・調整, データ集計・入力, リサーチ・情報収集",pain:"決まった文言や予定をスプレッドシートに入力すること",level:2,barriers:"そもそも使い方が全くわからない, 自分の業務のどこにAIが使えるのかイメージが湧かない, やりたい事に対して、どのAIツールを選べばいいかわからない, 質問や指示(プロンプト)をどう入力していいか悩んでしまう, 社内のルールやガイドラインがよくわからない, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"使い方を学べる研修や勉強会, 気軽に質問・相談できる窓口や担当者, 自分の業務で試せるツールや環境の提供",video:"業務が忙しくて視聴する時間が取れない, 内容が自分の業務に関係ないと感じる",content:"自分の業務にすぐ活かせる実践的なAI活用術, 短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:"動画の構成が観やすかった。"},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"内藤紗波",tasks:"メール対応, スケジュール管理(スプシ入力)",pain:"5つのスプシに施主様・着工・上棟の情報を逐一入力すること",level:2,barriers:"情報漏洩やセキュリティ面での不安がある, 全スケ参照でAIを使おうとしたが全スケに影響があるのではという疑問",support:"気軽に質問・相談できる窓口や担当者, 業務で使う際のルールやガイドライン, 自分の業務で試せるツールや環境の提供, 他部署の活用事例の共有",video:"業務が忙しくて視聴する時間が取れない, 一人で見るのが気が重い・モチベーションが上がらない, 内容が自分の業務に関係ないと感じる, 義務感があってかえってやる気が出ない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ, 調べて使えるガイドライン等",feedback:"必要な人には的確な情報だと思いました"},
+  {dept:"AR ADV",name:"藤田瑛二",tasks:"資料作成, メール対応, 会議の議事録・調整",pain:"AIでの議事録作成後に修正や加筆が多く、議事録の作成が5〜7件ほど重なった際に時間がかなりかかる",level:4,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例",feedback:""},
+  {dept:"マーケティング",name:"金子美佳",tasks:"メール対応",pain:"角の立たない断りメールの文面を考えるのに時間がかかる",level:1,barriers:"質問や指示(プロンプト)をどう入力していいか悩んでしまう, AIが生成した回答が間違っていそうで不安・信用できない, 自分でやった方が早いと感じてしまう",support:"自分の業務で試せるツールや環境の提供, 他部署の活用事例の共有",video:"出勤日数の関係で視聴できていない",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画",feedback:""},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"岡田学",tasks:"資料作成, メール対応",pain:"お客様へ納まりの確認などをするときの資料作成、および説明文章のメール作成",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, やりたい事に対して、どのAIツールを選べばいいかわからない, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"使い方を学べる研修や勉強会, 気軽に質問・相談できる窓口や担当者, 自分の業務で試せるツールや環境の提供",video:"業務が忙しくて視聴する時間が取れない",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:""},
+  {dept:"マーケティング",name:"伊熊麗奈",tasks:"特になし",pain:"",level:1,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"気軽に質問・相談できる窓口や担当者, 自分の業務で試せるツールや環境の提供",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:""},
+  {dept:"マーケティング",name:"岡真弥子",tasks:"メール対応",pain:"失礼のない文章、LINE等の出来るだけ短い文章を考える時に時間がかかる",level:2,barriers:"自分でやった方が早いと感じてしまう, 日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"気軽に質問・相談できる窓口や担当者, 業務で使う際のルールやガイドライン",video:"業務が忙しくて視聴する時間が取れない, 一人で見るのが気が重い・モチベーションが上がらない, 動画が長くて途中で断念してしまう",content:"短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:""},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"神谷",tasks:"資料作成, メール対応",pain:"メール文面の確認",level:3,barriers:"",support:"",video:"内容が自分の業務に関係ないと感じる, 動画が長くて途中で断念してしまう",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例",feedback:""},
+  {dept:"AR ADV",name:"橋本浩平",tasks:"データ集計・入力",pain:"商談後の事後処理（CRM更新、スプシ更新、顧客への連絡、その他事後処理）。契約書書類作成。敷地調査依頼。",level:4,barriers:"",support:"",video:"業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例, 最新のAIツールやサービスの紹介・比較",feedback:""},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"佐藤大樹",tasks:"資料作成, データ集計・入力",pain:"提案部材のカタログ収集",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない, 質問や指示(プロンプト)をどう入力していいか悩んでしまう",support:"業務で使う際のルールやガイドライン, 他部署の活用事例の共有",video:"順調に視聴できている！！",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例, 最新のAIツールやサービスの紹介・比較, 短時間（5〜10分）でポイントを学べるコンパクトな動画, AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:""},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"森下周太郎",tasks:"資料作成, データ集計・入力, リサーチ・情報収集",pain:"複数のスプレッドシートに対してお客様情報等の同様の内容があるので無駄がある",level:2,barriers:"やりたい事に対して、どのAIツールを選べばいいかわからない, 情報漏洩やセキュリティ面での不安がある",support:"気軽に質問・相談できる窓口や担当者, 自分の業務で試せるツールや環境の提供",video:"順調に視聴できている！！, 業務が忙しくて視聴する時間が取れない",content:"自分の業務にすぐ活かせる実践的なAI活用術, 建築業界の他社AI導入事例・成功事例, 最新のAIツールやサービスの紹介・比較",feedback:"非常に分かりやすくて良かったです。"},
+  {dept:"建設課(ｴｸｽﾃﾘｱ含む)",name:"鈴木寿",tasks:"メール対応, データ集計・入力",pain:"",level:2,barriers:"日々の業務が忙しく、AIを試す時間的・心理的余裕がない",support:"自分の業務で試せるツールや環境の提供",video:"義務感があってかえってやる気が出ない",content:"建築業界の他社AI導入事例・成功事例",feedback:""},
+  {dept:"AI教育事業",name:"三山大智",tasks:"データ集計・入力, リサーチ・情報収集",pain:"会社全体のデータを集計するのがめんどくさい",level:5,barriers:"",support:"",video:"三山も計画人員でしょうか？",content:"最新のAIツールやサービスの紹介・比較",feedback:""},
+  {dept:"マーケティング",name:"杉山恵美",tasks:"スプシ登録　サイネージ登録",pain:"来場予約メール対応業務でスプシ管理が始まったが全てが手入力。サイネージの登録もラクモと照らし合わせながらの手入力。",level:2,barriers:"自分の業務のどこにAIが使えるのかイメージが湧かない",support:"自分の業務で試せるツールや環境の提供",video:"業務が忙しくて視聴する時間が取れない",content:"AIの基本的な使い方や考え方を学べる入門コンテンツ",feedback:""},
+];
+
+// ========== HELPERS ==========
+const COLORS = ['#38bdf8','#a78bfa','#34d399','#fb923c','#f472b6','#facc15','#67e8f9','#c084fc','#86efac','#fbbf24','#f87171','#22d3ee'];
+const LEVEL_LABELS = ['','Lv1: ほぼ未使用','Lv2: 簡単な検索・文章作成','Lv3: プロンプト工夫・複数ツール','Lv4: 業務フロー組込・自動化','Lv5: エージェント・仕組み化'];
+const LEVEL_SHORT = ['','Lv1','Lv2','Lv3','Lv4','Lv5'];
+const LEVEL_COLORS = ['','#f87171','#fb923c','#facc15','#34d399','#38bdf8'];
+
+function countItems(arr, field, splitter=', ') {
+  const m = {};
+  arr.forEach(r => {
+    if (!r[field]) return;
+    r[field].split(splitter).map(s=>s.trim()).filter(Boolean).forEach(v => { m[v]=(m[v]||0)+1; });
+  });
+  return Object.entries(m).sort((a,b)=>b[1]-a[1]);
+}
+
+function groupBy(arr, field) {
+  const m = {};
+  arr.forEach(r => { const k=r[field]; if(!m[k])m[k]=[]; m[k].push(r); });
+  return m;
+}
+
+// ========== KPI ==========
+const totalResp = raw.length;
+const avgLevel = (raw.reduce((s,r)=>s+r.level,0)/totalResp).toFixed(1);
+const busyCount = raw.filter(r=>r.video.includes('忙し')).length;
+const barrierCount = raw.filter(r=>r.barriers.length>0).length;
+const level12 = raw.filter(r=>r.level<=2).length;
+document.getElementById('kpiRow').innerHTML = `
+  <div class="kpi"><div class="num">${totalResp}</div><div class="label">総回答数</div></div>
+  <div class="kpi"><div class="num">${avgLevel}</div><div class="label">平均AIレベル</div></div>
+  <div class="kpi"><div class="num">${level12}</div><div class="label">Lv1-2（初心者層）</div></div>
+  <div class="kpi"><div class="num">${barrierCount}</div><div class="label">障壁を感じている人</div></div>
+  <div class="kpi"><div class="num">${busyCount}</div><div class="label">「忙しくて見れない」</div></div>
+`;
+
+// ========== CHARTS ==========
+const chartOpts = { responsive:true, plugins:{legend:{labels:{color:'#e2e8f0',font:{size:11}}}} };
+const barOpts = { ...chartOpts, indexAxis:'y', plugins:{...chartOpts.plugins,legend:{display:false}}, scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#e2e8f0',font:{size:11}}}} };
+
+// Level Pie
+const levelCounts = [0,0,0,0,0,0];
+raw.forEach(r=>levelCounts[r.level]++);
+new Chart(document.getElementById('chartLevelPie'),{type:'doughnut',data:{labels:LEVEL_SHORT.slice(1),datasets:[{data:levelCounts.slice(1),backgroundColor:LEVEL_COLORS.slice(1),borderWidth:0}]},options:{...chartOpts,cutout:'55%'}});
+
+// Dept Bar
+const deptGroup = groupBy(raw,'dept');
+const deptNames = Object.keys(deptGroup).sort((a,b)=>deptGroup[b].length-deptGroup[a].length);
+new Chart(document.getElementById('chartDeptBar'),{type:'bar',data:{labels:deptNames.map(d=>d.length>8?d.slice(0,8)+'…':d),datasets:[{data:deptNames.map(d=>deptGroup[d].length),backgroundColor:COLORS}]},options:{...barOpts}});
+
+// Dept Avg Level
+const deptAvg = deptNames.map(d=>{const g=deptGroup[d];return(g.reduce((s,r)=>s+r.level,0)/g.length).toFixed(1);});
+new Chart(document.getElementById('chartDeptLevel'),{type:'bar',data:{labels:deptNames.map(d=>d.length>8?d.slice(0,8)+'…':d),datasets:[{data:deptAvg,backgroundColor:deptAvg.map(v=>v>=4?'#34d399':v>=3?'#facc15':'#fb923c')}]},options:{...barOpts,scales:{...barOpts.scales,x:{ticks:{color:'#94a3b8'},min:0,max:5}}}});
+
+// Dept Task Summary
+{
+  let html='';
+  deptNames.forEach(d=>{
+    const items=countItems(deptGroup[d],'tasks');
+    const top=items.slice(0,2).map(([k,v])=>`<span class="tag" style="background:rgba(56,189,248,.15);color:var(--accent)">${k}(${v})</span>`).join('');
+    html+=`<div style="margin-bottom:8px;"><strong style="font-size:.82rem;color:var(--text-muted)">${d}</strong><br>${top}</div>`;
+  });
+  document.getElementById('deptTaskSummary').innerHTML=html;
+}
+
+// Heatmap: Dept x Level
+{
+  let html='<table class="heatmap"><thead><tr><th></th>';
+  for(let l=1;l<=5;l++) html+=`<th>${LEVEL_SHORT[l]}</th>`;
+  html+='<th>平均</th></tr></thead><tbody>';
+  deptNames.forEach(d=>{
+    html+=`<tr><th style="text-align:left;font-size:.78rem;">${d.length>10?d.slice(0,10)+'…':d}</th>`;
+    const g=deptGroup[d];
+    for(let l=1;l<=5;l++){
+      const c=g.filter(r=>r.level===l).length;
+      const intensity=c/g.length;
+      const bg=`rgba(56,189,248,${Math.min(intensity*2,.9).toFixed(2)})`;
+      html+=`<td style="background:${c?bg:'transparent'}">${c||''}</td>`;
+    }
+    const avg=(g.reduce((s,r)=>s+r.level,0)/g.length).toFixed(1);
+    html+=`<td style="color:var(--accent);font-weight:700">${avg}</td></tr>`;
+  });
+  html+='</tbody></table>';
+  document.getElementById('heatmapWrap').innerHTML=html;
+}
+
+// Level Bar
+new Chart(document.getElementById('chartLevelBar'),{type:'bar',data:{labels:LEVEL_LABELS.slice(1),datasets:[{data:levelCounts.slice(1),backgroundColor:LEVEL_COLORS.slice(1)}]},options:{...barOpts}});
+
+// Level Insights
+{
+  const byLevel=groupBy(raw,'level');
+  let html='';
+  for(let l=1;l<=5;l++){
+    const g=byLevel[l]||[];
+    if(!g.length)continue;
+    const pct=((g.length/totalResp)*100).toFixed(0);
+    const topBarriers=countItems(g,'barriers');
+    const topTasks=countItems(g,'tasks');
+    html+=`<div class="insight" style="margin-bottom:10px;">
+      <strong>${LEVEL_SHORT[l]}</strong> — ${g.length}名（${pct}%）<br>
+      主な業務課題: ${topTasks.slice(0,2).map(([k])=>k).join('、')||'—'}<br>
+      主な障壁: ${topBarriers.slice(0,2).map(([k])=>k.slice(0,25)).join('、')||'特になし'}
+    </div>`;
+  }
+  document.getElementById('levelInsights').innerHTML=html;
+}
+
+// Tasks Bar
+const taskRank=countItems(raw,'tasks');
+new Chart(document.getElementById('chartTaskBar'),{type:'bar',data:{labels:taskRank.map(([k])=>k.length>18?k.slice(0,18)+'…':k),datasets:[{data:taskRank.map(([,v])=>v),backgroundColor:'#38bdf8'}]},options:{...barOpts}});
+
+// Pain Themes
+{
+  const themes={
+    'メール・文章作成':['メール','文章','文面','返信','LINE','ライン'],
+    'データ入力・転記':['入力','スプシ','スプレッドシート','転記','集計','帳票'],
+    '資料作成':['資料','図面','見積','カタログ'],
+    'スケジュール・調整':['調整','スケジュール','日程','段取り','工程'],
+    'チェック・確認':['チェック','確認','見比べ','正確'],
+    'AI出力の品質':['プロンプト','出力','修正','品質','クオリティ']
+  };
+  const themeCounts={};
+  Object.keys(themes).forEach(t=>themeCounts[t]=0);
+  raw.forEach(r=>{
+    if(!r.pain)return;
+    Object.entries(themes).forEach(([t,kws])=>{
+      if(kws.some(kw=>r.pain.includes(kw)))themeCounts[t]++;
+    });
+  });
+  const sorted=Object.entries(themeCounts).sort((a,b)=>b[1]-a[1]);
+  const maxV=sorted[0][1];
+  let html='';
+  const barColors=['#38bdf8','#a78bfa','#34d399','#fb923c','#f472b6','#facc15'];
+  sorted.forEach(([k,v],i)=>{
+    const pct=(v/maxV*100).toFixed(0);
+    html+=`<div class="hbar"><div class="hbar-label"><span>${k}</span><span>${v}件</span></div><div class="hbar-track"><div class="hbar-fill" style="width:${pct}%;background:${barColors[i%barColors.length]}">${v}</div></div></div>`;
+  });
+  document.getElementById('painThemes').innerHTML=html;
+}
+
+// Barriers Bar
+const barrierRank=countItems(raw,'barriers');
+new Chart(document.getElementById('chartBarrierBar'),{type:'bar',data:{labels:barrierRank.map(([k])=>k.length>28?k.slice(0,28)+'…':k),datasets:[{data:barrierRank.map(([,v])=>v),backgroundColor:'#a78bfa'}]},options:{...barOpts}});
+
+// Barrier by Level
+{
+  const byLevel=groupBy(raw,'level');
+  let html='';
+  for(let l=1;l<=5;l++){
+    const g=byLevel[l]||[];
+    if(!g.length)continue;
+    const b=countItems(g,'barriers');
+    if(!b.length){html+=`<div class="insight" style="margin-bottom:8px;"><strong>${LEVEL_SHORT[l]}</strong>（${g.length}名）: 障壁なし</div>`;continue;}
+    html+=`<div class="insight" style="margin-bottom:8px;"><strong>${LEVEL_SHORT[l]}</strong>（${g.length}名）: ${b.slice(0,3).map(([k,v])=>`${k.slice(0,22)}(${v})`).join(' / ')}</div>`;
+  }
+  document.getElementById('barrierByLevel').innerHTML=html;
+}
+
+// Support Bar
+const supportRank=countItems(raw,'support');
+new Chart(document.getElementById('chartSupportBar'),{type:'bar',data:{labels:supportRank.map(([k])=>k.length>28?k.slice(0,28)+'…':k),datasets:[{data:supportRank.map(([,v])=>v),backgroundColor:'#34d399'}]},options:{...barOpts}});
+
+// Support by Level
+{
+  const byLevel=groupBy(raw,'level');
+  let html='';
+  for(let l=1;l<=5;l++){
+    const g=byLevel[l]||[];
+    if(!g.length)continue;
+    const s=countItems(g,'support');
+    if(!s.length){html+=`<div class="insight" style="margin-bottom:8px;"><strong>${LEVEL_SHORT[l]}</strong>: 特になし</div>`;continue;}
+    html+=`<div class="insight" style="margin-bottom:8px;"><strong>${LEVEL_SHORT[l]}</strong>: ${s.slice(0,3).map(([k,v])=>`${k.slice(0,22)}(${v})`).join(' / ')}</div>`;
+  }
+  document.getElementById('supportByLevel').innerHTML=html;
+}
+
+// Video Pie
+const videoCategories = {
+  '順調に視聴':0, '忙しくて視聴不可':0, 'モチベーション低下':0,
+  '内容が関係ない':0, '動画が長い':0, '義務感':0, 'その他':0
+};
+raw.forEach(r=>{
+  const v=r.video;
+  if(v.includes('順調')) videoCategories['順調に視聴']++;
+  if(v.includes('忙し')) videoCategories['忙しくて視聴不可']++;
+  if(v.includes('モチベーション')||v.includes('気が重い')) videoCategories['モチベーション低下']++;
+  if(v.includes('関係ない')) videoCategories['内容が関係ない']++;
+  if(v.includes('長くて')) videoCategories['動画が長い']++;
+  if(v.includes('義務感')) videoCategories['義務感']++;
+});
+const vidEntries=Object.entries(videoCategories).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+new Chart(document.getElementById('chartVideoPie'),{type:'doughnut',data:{labels:vidEntries.map(([k])=>k),datasets:[{data:vidEntries.map(([,v])=>v),backgroundColor:COLORS,borderWidth:0}]},options:{...chartOpts,cutout:'50%'}});
+
+// Content Bar
+const contentRank=countItems(raw,'content');
+new Chart(document.getElementById('chartContentBar'),{type:'bar',data:{labels:contentRank.map(([k])=>k.length>28?k.slice(0,28)+'…':k),datasets:[{data:contentRank.map(([,v])=>v),backgroundColor:'#fb923c'}]},options:{...barOpts}});
+
+// Video Comments
+{
+  let html='';
+  raw.filter(r=>r.feedback).forEach(r=>{
+    html+=`<div class="comment-item"><div class="dept">${r.dept} / ${r.name} (${LEVEL_SHORT[r.level]})</div>${r.feedback}</div>`;
+  });
+  document.getElementById('videoComments').innerHTML=html;
+}
+
+// Cross: Level x Video
+{
+  const byLevel=groupBy(raw,'level');
+  const statuses=['順調','忙し','モチベーション'];
+  const datasets=statuses.map((s,i)=>({
+    label:s==='順調'?'順調':s==='忙し'?'忙しい':'モチベ低',
+    data:[1,2,3,4,5].map(l=>(byLevel[l]||[]).filter(r=>r.video.includes(s)).length),
+    backgroundColor:[COLORS[0],COLORS[4],COLORS[1]][i]
+  }));
+  new Chart(document.getElementById('chartCrossLevelVideo'),{type:'bar',data:{labels:LEVEL_SHORT.slice(1),datasets},options:{...chartOpts,scales:{x:{ticks:{color:'#94a3b8'},stacked:true},y:{ticks:{color:'#94a3b8'},stacked:true}}}});
+}
+
+// Cross: Level x Avg Task Count
+{
+  const byLevel=groupBy(raw,'level');
+  const avgTasks=[1,2,3,4,5].map(l=>{
+    const g=byLevel[l]||[];
+    if(!g.length)return 0;
+    return(g.reduce((s,r)=>s+r.tasks.split(',').filter(t=>t.trim()).length,0)/g.length).toFixed(1);
+  });
+  new Chart(document.getElementById('chartCrossLevelTasks'),{type:'bar',data:{labels:LEVEL_SHORT.slice(1),datasets:[{data:avgTasks,backgroundColor:LEVEL_COLORS.slice(1)}]},options:{...chartOpts,plugins:{...chartOpts.plugins,legend:{display:false}},scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#94a3b8'},title:{display:true,text:'平均選択数',color:'#94a3b8'}}}}});
+}
+
+// Scorecard
+{
+  let html='<table><thead><tr><th>部署</th><th>人数</th><th>平均Lv</th><th>Lv1-2率</th><th>障壁あり率</th><th>動画視聴困難率</th><th>Top課題</th></tr></thead><tbody>';
+  deptNames.forEach(d=>{
+    const g=deptGroup[d];
+    const n=g.length;
+    const avg=(g.reduce((s,r)=>s+r.level,0)/n).toFixed(1);
+    const lv12=((g.filter(r=>r.level<=2).length/n)*100).toFixed(0);
+    const bar=((g.filter(r=>r.barriers.length>0).length/n)*100).toFixed(0);
+    const vid=((g.filter(r=>r.video.includes('忙し')||r.video.includes('気が重い')||r.video.includes('義務')).length/n)*100).toFixed(0);
+    const top=countItems(g,'tasks').slice(0,1).map(([k])=>k)[0]||'—';
+    const lvColor=avg>=4?'#34d399':avg>=3?'#facc15':'#fb923c';
+    html+=`<tr><td>${d}</td><td>${n}</td><td style="color:${lvColor};font-weight:700">${avg}</td><td>${lv12}%</td><td>${bar}%</td><td>${vid}%</td><td style="font-size:.8rem">${top}</td></tr>`;
+  });
+  html+='</tbody></table>';
+  document.getElementById('scorecardWrap').innerHTML=html;
+}
+
+// Keywords
+{
+  const keywords={'時間':0,'面倒':0,'入力':0,'作成':0,'メール':0,'スプシ':0,'確認':0,'調整':0,'図面':0,'チェック':0,'見積':0,'LINE':0,'プロンプト':0,'資料':0,'お客様':0};
+  raw.forEach(r=>{
+    if(!r.pain)return;
+    Object.keys(keywords).forEach(kw=>{
+      const regex=new RegExp(kw,'g');
+      const matches=r.pain.match(regex);
+      if(matches)keywords[kw]+=matches.length;
+    });
+  });
+  const kwSorted=Object.entries(keywords).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+  new Chart(document.getElementById('chartKeywords'),{type:'bar',data:{labels:kwSorted.map(([k])=>k),datasets:[{data:kwSorted.map(([,v])=>v),backgroundColor:'#f472b6'}]},options:{...barOpts}});
+}
+
+// Pain Comments
+{
+  let html='';
+  raw.filter(r=>r.pain).forEach(r=>{
+    html+=`<div class="comment-item"><div class="dept">${r.dept} / ${r.name} (${LEVEL_SHORT[r.level]})</div>${r.pain}</div>`;
+  });
+  document.getElementById('painComments').innerHTML=html;
+}
+
+// Individual Table
+{
+  const tbody=document.querySelector('#individualTable tbody');
+  const filterDept=document.getElementById('filterDept');
+  const filterLevel=document.getElementById('filterLevel');
+  const depts=[...new Set(raw.map(r=>r.dept))].sort();
+  depts.forEach(d=>{const o=document.createElement('option');o.value=d;o.textContent=d;filterDept.appendChild(o);});
+  for(let l=1;l<=5;l++){const o=document.createElement('option');o.value=l;o.textContent=LEVEL_SHORT[l];filterLevel.appendChild(o);}
+
+  function render(){
+    const fd=filterDept.value;
+    const fl=filterLevel.value;
+    let filtered=raw;
+    if(fd) filtered=filtered.filter(r=>r.dept===fd);
+    if(fl) filtered=filtered.filter(r=>r.level==fl);
+    tbody.innerHTML=filtered.map(r=>`<tr>
+      <td style="white-space:nowrap">${r.name}</td>
+      <td style="font-size:.8rem">${r.dept}</td>
+      <td><span style="color:${LEVEL_COLORS[r.level]};font-weight:700">${LEVEL_SHORT[r.level]}</span></td>
+      <td style="font-size:.8rem">${r.tasks||'—'}</td>
+      <td style="font-size:.8rem;max-width:260px">${r.pain||'—'}</td>
+      <td style="font-size:.78rem;max-width:200px">${r.barriers||'—'}</td>
+      <td style="font-size:.78rem">${r.video||'—'}</td>
+    </tr>`).join('');
+  }
+  filterDept.addEventListener('change',render);
+  filterLevel.addEventListener('change',render);
+  render();
+}
+</script>
+</body>
+</html>
